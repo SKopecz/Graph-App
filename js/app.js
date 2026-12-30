@@ -1,0 +1,140 @@
+import { TYPES, createTask } from './tasks.js';
+import { grade } from './grading.js';
+import { createBoard } from './board.js';
+
+const $ = (id) => document.getElementById(id);
+const KEY = 'graph-app';
+
+// --- Einstellungen und Statistik (nur lokal auf dem Gerät) ------------------
+const state = { type: 'mixed', level: '1', count: 0, sum: 0 };
+try { Object.assign(state, JSON.parse(localStorage.getItem(KEY))); } catch { /* Standardwerte */ }
+if (state.type !== 'mixed' && !TYPES[state.type]) state.type = 'mixed';
+if (!['1', '2', '3'].includes(state.level)) state.level = '1';
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* privat */ } };
+
+let task = null;
+let counted = false; // je Aufgabe zählt nur der erste Versuch
+
+const board = createBoard($('canvas'), () => {
+  const empty = board.strokes.length === 0;
+  for (const id of ['undo', 'clear', 'check']) $(id).disabled = empty;
+});
+
+function showStats() {
+  $('stats').textContent = state.count
+    ? `${state.count} ${state.count === 1 ? 'Aufgabe' : 'Aufgaben'} bearbeitet, im Schnitt ${Math.round(state.sum / state.count)} %`
+    : 'Zeichne den Graphen mit dem Finger. Du kannst mehrmals ansetzen.';
+}
+
+function setMode(done) {
+  $('drawButtons').hidden = done;
+  $('resultButtons').hidden = !done;
+  $('result').hidden = !done;
+}
+
+function newTask() {
+  const keys = Object.keys(TYPES);
+  const type = state.type === 'mixed' ? keys[Math.floor(Math.random() * keys.length)] : state.type;
+  task = createTask(type, Number(state.level), { avoid: task?.math });
+  counted = false;
+  $('term').innerHTML = `<math display="block"><mi>f</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>${task.math}</math>`;
+  setMode(false);
+  board.setTask(task);
+}
+
+// --- Rückmeldung ------------------------------------------------------------
+function fmt(v) {
+  const r = Math.round(v * 100) / 100;
+  return (Math.abs(r - v) > 1e-6 ? '≈ ' : '') + String(Math.abs(r) === 0 ? 0 : r).replace('.', ',').replace('-', '−');
+}
+/** x-Werte; bei Sinus und Kosinus möglichst als Vielfaches von π. */
+function fmtX(v) {
+  if (task.piAxis && v !== 0) {
+    for (const d of [1, 2, 3, 4, 6, 12]) {
+      const n = Math.round((v / Math.PI) * d);
+      if (n && Math.abs((n * Math.PI) / d - v) < 1e-5) {
+        const a = Math.abs(n);
+        return `${n < 0 ? '−' : ''}${a === 1 ? '' : a}π${d === 1 ? '' : `/${d}`}`;
+      }
+    }
+  }
+  return fmt(v);
+}
+const eq = (name, v) => { const s = (name === 'x' ? fmtX : fmt)(v); return s.startsWith('≈') ? `${name} ${s}` : `${name} = ${s}`; };
+const point = (i) => `(${fmtX(i.x)} | ${fmt(i.y)})`;
+
+const LABELS = {
+  zeros: ['Nullstellen', (i) => eq('x', i.x)],
+  extrema: ['Extrempunkte', (i) => `${i.kind === 'max' ? 'Hochpunkt' : 'Tiefpunkt'} ${point(i)}`],
+  yIntercept: ['Schnittpunkt mit der y-Achse', point],
+  startPoint: ['Randpunkt des Graphen', point],
+  poles: ['Senkrechte Asymptote', (i) => eq('x', i.x)],
+  asymptotes: ['Waagerechte Asymptote', (i) => eq('y', i.y)],
+};
+
+function describe({ key, items }) {
+  const [title, text] = LABELS[key];
+  const real = items.filter((i) => !i.extra);
+  const missed = real.filter((i) => !i.ok);
+  const extra = items.filter((i) => i.extra);
+  const parts = [];
+  if (real.length && !missed.length) parts.push(`getroffen: ${real.map(text).join(', ')}`);
+  if (missed.length) {
+    const hit = real.length - missed.length;
+    parts.push(`${real.length > 1 ? `${hit} von ${real.length} getroffen, ` : ''}nicht getroffen: ${missed.map(text).join(', ')}`);
+  }
+  if (extra.length) parts.push(`zu viel gezeichnet bei ${extra.map((i) => `x ≈ ${fmt(i.x).replace('≈ ', '')}`).join(', ')}`);
+  return { ok: items.every((i) => i.ok), text: `${title} – ${parts.join('; ')}` };
+}
+
+function verdict(score) {
+  if (score >= 90) return 'Ausgezeichnet!';
+  if (score >= 75) return 'Gut gemacht!';
+  if (score >= 50) return 'Schon nah dran.';
+  return 'Vergleiche deine Skizze mit der Lösung.';
+}
+
+function check() {
+  const r = grade(task, board.strokes);
+  const list = [
+    { ok: r.shape >= 75, text: `Verlauf – ${r.shape} % Übereinstimmung` },
+    ...(r.ambiguous ? [{ ok: false, text: 'Kein Funktionsgraph – zu manchen x-Werten gibt es mehrere y-Werte' }] : []),
+    ...r.groups.map(describe),
+  ];
+  const ul = document.createElement('ul');
+  for (const { ok, text } of list) {
+    const li = document.createElement('li');
+    li.className = ok ? 'ok' : 'bad';
+    li.textContent = text;
+    ul.append(li);
+  }
+  $('result').innerHTML = '<p class="score"></p><p class="legend"><b class="s">Blau</b>: deine Skizze, <b class="c">Orange</b>: Lösung</p>';
+  $('result').firstChild.textContent = `${r.score} % – ${verdict(r.score)}`;
+  $('result').append(ul);
+  if (!counted) {
+    counted = true;
+    state.count++;
+    state.sum += r.score;
+    save();
+    showStats();
+  }
+  setMode(true);
+  board.showResult(r);
+}
+
+// --- Start ------------------------------------------------------------------
+$('type').append(new Option('Gemischt', 'mixed'), ...Object.entries(TYPES).map(([k, v]) => new Option(v, k)));
+for (const id of ['type', 'level']) {
+  $(id).value = state[id];
+  $(id).addEventListener('change', (e) => { state[id] = e.target.value; save(); newTask(); });
+}
+$('undo').addEventListener('click', () => board.undo());
+$('clear').addEventListener('click', () => board.clear());
+$('skip').addEventListener('click', newTask);
+$('next').addEventListener('click', newTask);
+$('check').addEventListener('click', check);
+$('retry').addEventListener('click', () => { setMode(false); board.clear(); });
+showStats();
+newTask();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
