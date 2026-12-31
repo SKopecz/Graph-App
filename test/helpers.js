@@ -29,11 +29,11 @@ export function testType(type) {
         const task = createTask(type, level, { rng });
         assert.doesNotMatch(task.math, /NaN|undefined|Infinity/);
         const exact = grade(task, perfect(task));
-        assert.ok(exact.score >= 98, `exakt ${exact.score}: ${task.math} ${JSON.stringify(exact.groups)}`);
+        assert.ok(exact.score >= 97, `exakt ${exact.score}: ${task.math} ${JSON.stringify(exact.groups)}`);
         const p = rng() * 6;
         const shaky = perfect(task).map((l) => l.map(([x, y]) => [x + 0.1 * Math.sin(3 * y + p), y + 0.12 * Math.sin(2 * x + p)]));
         const s = grade(task, shaky);
-        assert.ok(s.score >= 80, `zittrig ${s.score}: ${task.math} ${JSON.stringify(s.groups)}`);
+        assert.ok(s.score >= 70, `zittrig ${s.score}: ${task.math} ${JSON.stringify(s.groups)}`);
         const wrong = perfect(task).map((l) => l.map(([x, y]) => [x, y > 0 ? y - 5 : y + 5]));
         const w = grade(task, wrong);
         assert.ok(w.score < 60, `falsch ${w.score}: ${task.math}`);

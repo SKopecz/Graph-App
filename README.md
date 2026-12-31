@@ -21,9 +21,10 @@ Laden funktioniert die App auch offline.
 ## Bewertung
 
 - 60 % Verlauf: Abstand zwischen Skizze und Graph in beide Richtungen
-  (bis 0,25 Kästchen volle Punktzahl, ab 1 Kästchen keine).
+  (bis 0,1 Kästchen volle Punktzahl, ab 0,6 Kästchen keine).
 - 40 % Merkmale: Nullstellen, Extrempunkte, Achsenschnittpunkt, Randpunkt,
-  Asymptoten. Bei schlechtem Verlauf zählen sie weniger.
+  Asymptoten. Punkte zählen anteilig nach Abstand (bis 0,1 Kästchen voll,
+  ab 0,5 gar nicht; bis 0,3 gelten sie als getroffen). Bei schlechtem Verlauf zählen sie weniger.
 
 Die Toleranzen stehen oben in `js/grading.js`, die Aufgabentypen in `js/tasks.js`.
 Neue Dateien müssen auch in die Liste in `sw.js`.

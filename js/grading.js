@@ -3,12 +3,17 @@ import { sampleCurve, clipLines } from './analysis.js';
 import { distToLines, resample, thin } from './geometry.js';
 
 // Toleranzen in Kästchen (1 Einheit = 1 Kästchen)
-const GOOD = 0.25; // bis hier volle Punktzahl
-const BAD = 1.0; // ab hier keine Punkte
-const POINT_TOL = 0.45; // Nullstellen, Extrema, Achsenschnittpunkte
+const GOOD = 0.1; // Verlauf: bis hier volle Punktzahl
+const BAD = 0.6; // Verlauf: ab hier keine Punkte
+const POINT_GOOD = 0.1; // Nullstellen, Extrema usw.: bis hier volle Punktzahl
+const POINT_BAD = 0.5; // ... ab hier keine Punkte
+const POINT_TOL = 0.3; // ... bis hier gilt der Punkt als getroffen
 const COLUMN = 0.05;
 
-const pointScore = (d) => Math.max(0, Math.min(1, (BAD - d) / (BAD - GOOD)));
+const ramp = (d, good, bad) => Math.max(0, Math.min(1, (bad - d) / (bad - good)));
+const pointScore = (d) => ramp(d, GOOD, BAD);
+/** Bewertet einen markanten Punkt nach seinem Abstand zur Skizze. */
+const rate = (d) => ({ ok: d <= POINT_TOL, points: ramp(d, POINT_GOOD, POINT_BAD) });
 /**
  * Mittlere Punktzahl entlang der Linien. Flache Stücke zählen stärker als steile,
  * sonst würden fast senkrechte Äste an Polen die Note bestimmen.
@@ -57,15 +62,18 @@ function ambiguousShare(cols) {
   return total / cols.length;
 }
 
-function hasExtremum(cols, { x, y, kind }) {
+/** Abstand des gezeichneten Extremums vom richtigen; Infinity, wenn keines da ist. */
+function extremumDistance(cols, { x, y, kind }) {
   const near = cols.filter((c) => Math.abs(c.x - x) <= 0.8);
-  if (near.length < 8) return false;
+  if (near.length < 8) return Infinity;
   const value = (c) => (kind === 'max' ? c.max : -c.min);
   let best = 0;
   near.forEach((c, i) => { if (value(c) > value(near[best])) best = i; });
   const top = value(near[best]);
   const turns = top > value(near[0]) && top > value(near[near.length - 1]);
-  return turns && Math.abs(top - (kind === 'max' ? y : -y)) <= POINT_TOL;
+  // Flache Bögen: die x-Lage ist mit dem Finger kaum genauer als 0,3 zu treffen
+  const dx = Math.max(0, Math.abs(near[best].x - x) - 0.3);
+  return turns ? Math.hypot(dx, top - (kind === 'max' ? y : -y)) : Infinity;
 }
 
 /** Stellen, an denen die Skizze deutlich die Seite der x-Achse wechselt. */
@@ -75,7 +83,10 @@ function crossings(stroke) {
   let candidate = null;
   for (let i = 0; i < stroke.length; i++) {
     const [x, y] = stroke[i];
-    if (i && candidate === null && y * stroke[i - 1][1] <= 0) candidate = x;
+    if (i && candidate === null && y * stroke[i - 1][1] <= 0) {
+      const [x0, y0] = stroke[i - 1];
+      candidate = y === y0 ? x : x0 + ((x - x0) * y0) / (y0 - y);
+    }
     if (Math.abs(y) < 0.2) continue;
     if (side && Math.sign(y) !== side && candidate !== null) found.push(candidate);
     side = Math.sign(y);
@@ -98,12 +109,12 @@ function poleRespected(strokes, { x, left, right }) {
 function approaches(cols, task, side) {
   const outer = cols.filter((c) => c.x * side >= task.view - 2);
   return outer.length >= 1 / COLUMN
-    && mean(outer.map((c) => Math.abs((c.min + c.max) / 2 - task.f(c.x)))) <= 0.4;
+    && mean(outer.map((c) => Math.abs((c.min + c.max) / 2 - task.f(c.x)))) <= 0.25;
 }
 
 /**
  * @returns {{score:number, shape:number, ambiguous:boolean,
- *   groups:{key:string, items:{ok:boolean, x?:number, y?:number}[]}[]}}
+ *   groups:{key:string, items:{ok:boolean, points?:number, x?:number, y?:number}[]}[]}}
  */
 export function grade(task, rawStrokes) {
   const strokes = rawStrokes.filter((s) => s.length > 1);
@@ -121,32 +132,34 @@ export function grade(task, rawStrokes) {
   const f1 = coverage + precision > 0 ? (2 * coverage * precision) / (coverage + precision) : 0;
   const shape = f1 * (ambiguous ? 1 - multi : 1);
 
-  const hits = (x, y) => distToLines([x, y], strokes) <= POINT_TOL;
+  const hits = (x, y) => rate(distToLines([x, y], strokes));
   const groups = [];
   const add = (key, items) => { if (items.length) groups.push({ key, items }); };
 
   const wrongZeros = strokes.flatMap(crossings)
-    .filter((x) => distToLines([x, 0], curve) > 0.6 && !task.poles.some((p) => Math.abs(p - x) < 0.6));
+    // Nahe einer echten Nullstelle ist es nur ungenau, nicht zu viel
+    .filter((x) => distToLines([x, 0], curve) > 0.5 && !task.zeros.some((z) => Math.abs(z - x) < 0.8)
+      && !task.poles.some((p) => Math.abs(p - x) < 0.6));
   add('zeros', [
-    ...task.zeros.map((x) => ({ x, y: 0, ok: hits(x, 0) })),
+    ...task.zeros.map((x) => ({ x, y: 0, ...hits(x, 0) })),
     ...wrongZeros.map((x) => ({ x, y: 0, ok: false, extra: true })),
   ]);
-  add('extrema', task.extrema.map((e) => ({ ...e, ok: hasExtremum(cols, e) })));
+  add('extrema', task.extrema.map((e) => ({ ...e, ...rate(extremumDistance(cols, e)) })));
   if (task.yIntercept !== null) {
-    add('yIntercept', [{ x: 0, y: task.yIntercept, ok: hits(0, task.yIntercept) }]);
+    add('yIntercept', [{ x: 0, y: task.yIntercept, ...hits(0, task.yIntercept) }]);
   }
   if (task.startPoint) {
     const { x, y } = task.startPoint;
     const dir = Number.isFinite(task.domain[0]) ? 1 : -1;
     const beyond = strokes.some((s) => s.some((p) => (p[0] - x) * dir < -0.5));
-    add('startPoint', [{ x, y, ok: hits(x, y) && !beyond }]);
+    add('startPoint', [{ x, y, ...(beyond ? { ok: false } : hits(x, y)) }]);
   }
   add('poles', task.poleSides.map((p) => ({ x: p.x, ok: poleRespected(strokes, p) })));
   add('asymptotes', task.asymptotes.map((a) => ({
     y: a.y, ok: a.sides.every((s) => approaches(cols, task, s)),
   })));
 
-  const features = mean(groups.map((g) => mean(g.items.map((i) => (i.ok ? 1 : 0)))));
+  const features = mean(groups.map((g) => mean(g.items.map((i) => i.points ?? (i.ok ? 1 : 0)))));
   // Zufallstreffer bei völlig falscher Form sollen kaum Punkte bringen
   const trust = Math.min(1, shape / 0.6);
   const total = groups.length ? 0.6 * shape + 0.4 * features * trust : shape;
