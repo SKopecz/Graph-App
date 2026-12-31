@@ -20,11 +20,10 @@ export const TYPES = {
  */
 export const LEVELS = [
   '0 – Grundfunktion',
-  '1 – verschoben / gespiegelt',
-  '2 – Faktor außen',
-  '3 – Faktor innen',
-  '4 – zwei Schritte',
-  '5 – mehrere Schritte',
+  '1 – verschoben',
+  '2 – skaliert / gespiegelt',
+  '3 – zwei Schritte',
+  '4 – mehrere Schritte',
 ];
 
 // --- MathML-Bausteine -------------------------------------------------------
@@ -122,27 +121,28 @@ function generators(rng) {
     return a.map(() => rest.splice(Math.floor(rng() * rest.length), 1)[0]);
   };
 
-  /** Welche Umformungen kommen in dieser Stufe vor? */
-  function steps(level, base) {
+  /** Welche Parameter weichen in dieser Stufe von der Grundfunktion ab? */
+  function steps(level) {
     if (level === 0) return [];
-    if (level === 1) return [pick('shiftX', 'shiftX', 'shiftY', 'shiftY', 'mirror')];
-    if (level === 2) return ['outer'];
-    if (level === 3) return ['inner'];
-    // Außer bei Sinus und Kosinus wären zwei Faktoren zugleich nur Verwirrung
-    const factors = base.trig ? ['outer', 'inner'] : [pick('outer', 'inner')];
-    return shuffle(['shiftX', 'shiftY', 'mirror', ...factors])
-      .slice(0, level === 4 ? 2 : pick(3, 4));
+    if (level === 1) return [pick('shiftX', 'shiftY')];
+    if (level === 2) return [pick('outer', 'inner')];
+    return shuffle(['shiftX', 'shiftY', 'outer', 'inner']).slice(0, level === 3 ? 2 : pick(3, 4));
   }
 
   function transformed(type, level) {
     const base = pick(...BASES[type]);
+    const chosen = steps(level);
     let [a, b, c, d] = [1, 1, 0, 0];
-    for (const step of steps(level, base)) {
-      if (step === 'shiftX') d = base.trig ? pick(-1, 1) * pick(Math.PI / 2, Math.PI) : nonzero(3);
-      if (step === 'shiftY') c = nonzero(base.trig ? 2 : 3);
-      if (step === 'outer') a *= pick(2, 3, 1 / 2);
-      if (step === 'inner') b *= pick(2, 1 / 2);
-      if (step === 'mirror') { if (base.even || rng() < 0.5) a = -a; else b = -b; }
+    if (chosen.includes('shiftX')) d = base.trig ? pick(-1, 1) * pick(Math.PI / 2, Math.PI) : nonzero(3);
+    if (chosen.includes('shiftY')) c = nonzero(base.trig ? 2 : 3);
+    // Eine Spiegelung ist der Faktor −1. Erst kombinierte Stufen haben auch −2 oder −1/2.
+    const negative = level > 2 ? [-1, -2, -1 / 2] : [-1];
+    if (chosen.includes('outer')) a = pick(2, 3, 1 / 2, ...negative);
+    // Bei geraden Funktionen ändert ein Minus innen nichts
+    if (chosen.includes('inner')) b = pick(2, 1 / 2, ...(base.even ? [] : negative));
+    // Außer bei Sinus und Kosinus: höchstens ein echter Streckfaktor, der andere spiegelt nur
+    if (!base.trig && Math.abs(a) !== 1 && Math.abs(b) !== 1) {
+      if (base.even || rng() < 0.5) a = -1; else b = -1;
     }
     return {
       params: { a, b, c, d },
@@ -161,9 +161,8 @@ function generators(rng) {
     const hard = () => pick(1 / 3, 2 / 3, 3 / 4, 3 / 2, 4 / 3, 5 / 2);
     const [m, c] = [
       () => [1, 0],
-      () => (rng() < 0.2 ? [-1, 0] : [1, nonzero(4)]),
-      () => [easy(), 0],
-      () => [hard(), 0],
+      () => [1, nonzero(4)],
+      () => [pick(-1, 2, 3, 1 / 2, 1 / 3, 3 / 2), 0],
       () => [pick(-1, 1) * easy(), nonzero(3)],
       () => [pick(-1, 1) * hard(), nonzero(3)],
     ][level]();

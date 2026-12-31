@@ -32,11 +32,10 @@ Aufgaben haben die Form a · g(b(x − d)) + c mit einer Grundfunktion g:
 | Stufe | Inhalt | Beispiel |
 |---|---|---|
 | 0 | Grundfunktion | √x |
-| 1 | eine Verschiebung (x oder y) oder eine Spiegelung | √(x+1), √x + 1, −√x |
-| 2 | Faktor außen | 2√x |
-| 3 | Faktor innen | √(2x) |
-| 4 | zwei Umformungen | 2√x − 1 |
-| 5 | drei oder vier Umformungen | −2√(x−1) + 3 |
+| 1 | eine Verschiebung, in x- oder y-Richtung | √(x+1), √x + 1 |
+| 2 | ein Faktor, außen oder innen; −1 ist die Spiegelung | 2√x, √(2x), −√x, √(−x) |
+| 3 | zwei Umformungen | 2√x − 1 |
+| 4 | drei oder vier Umformungen | −2√(x−1) + 3 |
 
 ## Bewertung
 

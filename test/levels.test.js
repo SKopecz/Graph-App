@@ -1,28 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, createTask } from '../js/tasks.js';
+import { LEVELS, TYPES, createTask } from '../js/tasks.js';
 import { seeded } from './helpers.js';
 
 // Zahl der Umformungen je Stufe (kleinste, größte)
-const EXPECTED = { 0: [0, 0], 1: [1, 1], 2: [1, 1], 3: [1, 1], 4: [2, 2], 5: [3, 4] };
+const EXPECTED = [[0, 0], [1, 1], [1, 1], [2, 2], [3, 4]];
+
+test('jede Stufe hat eine Beschreibung und einen Test', () => assert.equal(LEVELS.length, EXPECTED.length));
 
 for (const type of Object.keys(TYPES).filter((t) => t !== 'linear')) {
   test(`${type}: jede Stufe hat die richtigen Umformungen`, () => {
     const rng = seeded(7);
-    for (const [level, [lo, hi]] of Object.entries(EXPECTED)) {
-      for (let i = 0; i < 40; i++) {
-        const { a, b, c, d } = createTask(type, Number(level), { rng }).params;
-        const outer = Math.abs(a) !== 1;
-        const inner = Math.abs(b) !== 1;
-        const mirror = a < 0 || b < 0;
-        const n = [outer, inner, mirror, c !== 0, d !== 0].filter(Boolean).length;
+    EXPECTED.forEach(([lo, hi], level) => {
+      const seen = new Set();
+      for (let i = 0; i < 60; i++) {
+        const { a, b, c, d } = createTask(type, level, { rng }).params;
+        const [shift, scale] = [c !== 0 || d !== 0, a !== 1 || b !== 1];
+        const n = [a !== 1, b !== 1, c !== 0, d !== 0].filter(Boolean).length;
         const text = `Stufe ${level}: ${JSON.stringify({ a, b, c, d })}`;
         assert.ok(n >= lo && n <= hi, text);
-        if (level === '1') assert.ok(!outer && !inner, text);
-        if (level === '2') assert.ok(outer && a > 0, text);
-        if (level === '3') assert.ok(inner && b > 0, text);
+        if (level === 1) assert.ok(shift && !scale, text);
+        if (level === 2) assert.ok(scale && !shift, text);
+        if (type !== 'trig') assert.ok(Math.abs(a) === 1 || Math.abs(b) === 1, text);
+        if (a !== 1) seen.add('außen');
+        if (b !== 1) seen.add('innen');
+        if (a === -1 || b === -1) seen.add('gespiegelt');
       }
-    }
+      if (level === 2) assert.equal(seen.size, 3, [...seen].join());
+    });
   });
 }
 
