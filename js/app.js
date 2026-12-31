@@ -4,7 +4,7 @@ import { createBoard } from './board.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'graph-app';
-const VERSION = 9;
+const VERSION = 10;
 
 // --- Einstellungen und Statistik (nur lokal auf dem Gerät) ------------------
 const ALL = Object.keys(TYPES);
