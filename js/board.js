@@ -1,9 +1,16 @@
 // Zeichenfläche: Koordinatensystem, Eingabe per Finger/Stift/Maus, Lösung.
 import { sampleCurve } from './analysis.js';
 import { polylineLength } from './geometry.js';
+import { pullThrough } from './magnet.js';
 
 const PAD = 0.4; // Rand um den Bildausschnitt in Einheiten
 const MAX_ZOOM = 8;
+// Alles in Bildschirmpixeln, damit es sich in jeder Zoomstufe gleich anfühlt
+const TAP = 10; // kürzere Bewegungen gelten als Tippen
+const REMOVE = 16; // Tippen so nah an einem Hilfspunkt entfernt ihn
+const CAPTURE = 18; // aus diesem Abstand zieht ein Hilfspunkt den Strich an
+const REACH = 60; // so weit wirkt das entlang des Strichs
+const SNAP = 0.25; // Einrasten auf Gitterlinien, als Anteil der Gitterweite
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const label = (v) => String(Math.round(v * 100) / 100).replace('.', ',').replace('-', '−');
 
@@ -11,6 +18,9 @@ export function createBoard(canvas, onChange, onZoom) {
   const ctx = canvas.getContext('2d');
   let task = null;
   let strokes = [];
+  let marks = []; // Hilfspunkte
+  let history = []; // frühere Stände von Strichen und Hilfspunkten
+  let labelled = null; // zuletzt gesetzter Hilfspunkt, mit Koordinaten beschriftet
   let current = null;
   let pointer = null;
   let result = null;
@@ -65,12 +75,17 @@ export function createBoard(canvas, onChange, onZoom) {
     return `${k < 0 ? '−' : ''}${n === 1 ? '' : n}π${d > 1 ? `/${d}` : ''}`;
   }
 
+  /** Gitterweiten in der aktuellen Zoomstufe. */
+  function grid() {
+    const step = zoom < 1.8 ? 1 : zoom < 6 ? 0.5 : 0.2;
+    const piParts = zoom < 2 ? 2 : 4;
+    return { step, piParts, stepX: task.piAxis ? Math.PI / piParts : step };
+  }
+
   function drawAxes(css) {
     const h = half();
     const [left, right, bottom, top] = [cx - h, cx + h, cy - h, cy + h];
-    const step = zoom < 1.8 ? 1 : zoom < 6 ? 0.5 : 0.2;
-    const piParts = zoom < 2 ? 2 : 4;
-    const stepX = task.piAxis ? Math.PI / piParts : step;
+    const { step, piParts, stepX } = grid();
     // Dezimalzahlen brauchen Platz: notfalls nur jede zweite Linie beschriften
     const every = step < 1 && step * scale() < 36 ? 2 : 1;
     const everyX = task.piAxis ? 1 : every;
@@ -120,6 +135,35 @@ export function createBoard(canvas, onChange, onZoom) {
     if (showY) ctx.fillText('y', labelX - 2, 8);
   }
 
+  function drawMarks(css) {
+    for (const m of marks) {
+      ctx.beginPath();
+      ctx.arc(px(m[0]), py(m[1]), 5.5, 0, 7);
+      ctx.fillStyle = css('--panel');
+      ctx.fill();
+      ctx.strokeStyle = css('--mark');
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    if (!labelled || result) return;
+    const [x, y] = labelled;
+    const quarters = x / (Math.PI / 4);
+    const nx = task.piAxis && x && Math.abs(quarters - Math.round(quarters)) < 1e-6
+      ? piLabel(Math.round(quarters), 4) : label(x);
+    const text = `(${nx} | ${label(y)})`;
+    ctx.font = '600 14px system-ui, sans-serif';
+    const w = ctx.measureText(text).width / 2 + 5;
+    const tx = clamp(px(x), w, size - w);
+    // Über dem Finger, am oberen Rand darunter
+    const ty = py(y) > 50 ? py(y) - 26 : py(y) + 26;
+    ctx.fillStyle = css('--panel');
+    ctx.fillRect(tx - w, ty - 11, 2 * w, 22);
+    ctx.fillStyle = css('--mark');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, tx, ty);
+  }
+
   function drawSolution(css) {
     const v = task.view + PAD;
     for (const p of task.poles) path([[p, -v], [p, v]], css('--curve'), 1.2, [6, 6]);
@@ -152,6 +196,7 @@ export function createBoard(canvas, onChange, onZoom) {
     const css = (n) => style.getPropertyValue(n).trim();
     drawAxes(css);
     for (const s of current ? [...strokes, current] : strokes) path(s, css('--sketch'), 3.5);
+    drawMarks(css);
     if (result) drawSolution(css);
   }
 
@@ -169,8 +214,32 @@ export function createBoard(canvas, onChange, onZoom) {
     };
   };
 
-  function endStroke() {
-    if (current?.length > 1) strokes.push(current);
+  function remember() {
+    history.push({ strokes: [...strokes], marks: [...marks] });
+    labelled = null;
+  }
+
+  function tap([x, y]) {
+    const { step, stepX } = grid();
+    const snap = (v, s) => { const g = Math.round(v / s) * s; return Math.abs(v - g) <= SNAP * s ? g : v; };
+    const near = marks.find((m) => Math.hypot(m[0] - x, m[1] - y) * scale() <= REMOVE);
+    remember();
+    if (near) marks = marks.filter((m) => m !== near);
+    else {
+      labelled = [snap(x, stepX), snap(y, step)];
+      marks = [...marks, labelled];
+    }
+  }
+
+  function endStroke({ cancelled = false } = {}) {
+    const start = current?.[0];
+    const moved = start && Math.max(...current.map((p) => Math.hypot(p[0] - start[0], p[1] - start[1]))) * scale();
+    if (start && moved < TAP) {
+      if (!cancelled) tap(start);
+    } else if (start) {
+      remember();
+      strokes = [...strokes, pullThrough(current, marks, CAPTURE / scale(), REACH / scale())];
+    }
     current = null;
     pointer = null;
     draw();
@@ -227,7 +296,7 @@ export function createBoard(canvas, onChange, onZoom) {
     pinch = null;
     pan = null;
     if (!fingers.size) waitForLift = false;
-    if (e.pointerId === pointer) endStroke();
+    if (e.pointerId === pointer) endStroke({ cancelled: e.type === 'pointercancel' });
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
@@ -241,14 +310,28 @@ export function createBoard(canvas, onChange, onZoom) {
   new ResizeObserver(draw).observe(canvas);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 
-  const reset = () => { strokes = []; current = null; pointer = null; result = null; draw(); onChange(); };
+  const reset = () => { strokes = []; marks = []; history = []; labelled = null; current = null; pointer = null; result = null; draw(); onChange(); };
   return {
     get strokes() { return strokes; },
     setTask(t) { task = t; reset(); setView(1, 0, 0); },
     zoomBy(factor) { setView(zoom * factor, cx, cy); },
     showAll() { setView(1, 0, 0); },
-    clear: reset,
-    undo() { strokes.pop(); draw(); onChange(); },
+    get marks() { return marks; },
+    get canUndo() { return history.length > 0; },
+    restart: reset,
+    /** Löscht zuerst die Striche; sind keine da, die Hilfspunkte. */
+    clear() {
+      remember();
+      if (strokes.length) strokes = []; else marks = [];
+      draw();
+      onChange();
+    },
+    undo() {
+      ({ strokes, marks } = history.pop());
+      labelled = null;
+      draw();
+      onChange();
+    },
     showResult(r) { current = null; pointer = null; result = r; setView(1, 0, 0); },
   };
 }

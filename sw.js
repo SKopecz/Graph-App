@@ -1,8 +1,8 @@
 // Netz zuerst, damit Updates sofort ankommen; offline aus dem Cache.
-const CACHE = 'graph-app-v6';
+const CACHE = 'graph-app-v7';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/board.js', 'js/tasks.js', 'js/analysis.js', 'js/grading.js', 'js/geometry.js', 'js/strokes.js',
+  'js/app.js', 'js/board.js', 'js/tasks.js', 'js/analysis.js', 'js/grading.js', 'js/geometry.js', 'js/strokes.js', 'js/magnet.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

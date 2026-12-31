@@ -20,6 +20,10 @@ Laden funktioniert die App auch offline.
 
 ## Bedienung
 
+Tippen setzt einen Hilfspunkt (rastet nahe an Gitterlinien ein, nochmal tippen
+entfernt ihn). Striche, die nah daran vorbeiführen, werden hindurchgezogen
+(`js/magnet.js`). Hilfspunkte selbst werden nicht bewertet.
+
 Ein Finger zeichnet, zwei Finger zoomen und verschieben (bis 8-fach); am
 Computer gehen die Tasten − / + / 1× oder Strg + Mausrad. Bewertet wird immer in
 Koordinateneinheiten, unabhängig vom Zoom.

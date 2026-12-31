@@ -1,5 +1,7 @@
 import { TYPES, LEVELS, createTask } from './tasks.js';
 import { grade } from './grading.js';
+import { distToLines } from './geometry.js';
+import { sampleCurve } from './analysis.js';
 import { createBoard } from './board.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +25,9 @@ let counted = false; // je Aufgabe zählt nur der erste Versuch
 
 const board = createBoard($('canvas'), () => {
   const empty = board.strokes.length === 0;
-  for (const id of ['undo', 'clear', 'check']) $(id).disabled = empty;
+  $('undo').disabled = !board.canUndo;
+  $('clear').disabled = empty && !board.marks.length;
+  $('check').disabled = empty;
 }, (zoom, max) => {
   $('zoomOut').disabled = $('zoomAll').disabled = zoom <= 1;
   $('zoomIn').disabled = zoom >= max;
@@ -32,11 +36,11 @@ const board = createBoard($('canvas'), () => {
 function showStats() {
   $('stats').textContent = state.count
     ? `${state.count} ${state.count === 1 ? 'Aufgabe' : 'Aufgaben'} bearbeitet, im Schnitt ${Math.round(state.sum / state.count)} %`
-    : 'Zeichne den Graphen mit dem Finger. Du kannst mehrmals ansetzen und mit zwei Fingern zoomen.';
+    : '';
 }
 
 function setMode(done) {
-  $('drawButtons').hidden = done;
+  $('drawButtons').hidden = $('help').hidden = done;
   $('resultButtons').hidden = !done;
   $('result').hidden = !done;
 }
@@ -115,6 +119,14 @@ function describeBreaks(breaks) {
   return { ok: !breaks.length, text: `Zusammenhang – ${text}` };
 }
 
+/** Sagt nur, ob die Hilfspunkte stimmen; in die Note gehen sie nicht ein. */
+function describeMarks(marks) {
+  const curve = sampleCurve(task, 1);
+  const off = marks.filter((m) => distToLines(m, curve) > 0.15);
+  const where = off.length ? `; daneben: ${off.map(([x, y]) => point({ x, y })).join(', ')}` : '';
+  return { ok: !off.length, text: `Hilfspunkte (ohne Wertung) – ${marks.length - off.length} von ${marks.length} auf dem Graphen${where}` };
+}
+
 function verdict(score) {
   if (score >= 90) return 'Ausgezeichnet!';
   if (score >= 75) return 'Gut gemacht!';
@@ -130,6 +142,7 @@ function check() {
     describeBreaks(r.breaks),
     ...(r.ambiguous ? [{ ok: false, text: 'Kein Funktionsgraph – zu manchen x-Werten gibt es mehrere y-Werte' }] : []),
     ...r.groups.map(describe),
+    ...(board.marks.length ? [describeMarks(board.marks)] : []),
     ...(r.stopsEarly ? [{ hint: true, text: 'Tipp – Zeichne den Graphen bis zum Bildrand weiter' }] : []),
   ];
   const ul = document.createElement('ul');
@@ -204,7 +217,7 @@ $('clear').addEventListener('click', () => board.clear());
 $('skip').addEventListener('click', newTask);
 $('next').addEventListener('click', newTask);
 $('check').addEventListener('click', check);
-$('retry').addEventListener('click', () => { setMode(false); board.clear(); board.showAll(); });
+$('retry').addEventListener('click', () => { setMode(false); board.restart(); board.showAll(); });
 showStats();
 newTask();
 
