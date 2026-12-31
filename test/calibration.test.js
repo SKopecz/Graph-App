@@ -28,7 +28,7 @@ const cases = [
 for (const [name, fn, strokes] of cases) {
   test(`Fingerskizze ${name} liegt im mittleren Bereich`, (t) => {
     const r = grade(custom(fn), strokes);
-    t.diagnostic(`${name}: ${r.score} %, Verlauf ${r.shape} % ${JSON.stringify(r.groups)}`);
+    t.diagnostic(`${name}: ${r.score} %, Verlauf ${r.shape} %, Steigung ${r.slope} % ${JSON.stringify([r.slopeIssue, r.breaks, r.stopsEarly])}`);
     assert.ok(r.score >= 50 && r.score <= 80, `${r.score} %`);
   });
 }

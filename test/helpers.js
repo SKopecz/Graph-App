@@ -30,6 +30,9 @@ export function testType(type) {
         assert.doesNotMatch(task.math, /NaN|undefined|Infinity/);
         const exact = grade(task, perfect(task));
         assert.ok(exact.score >= 97, `exakt ${exact.score}: ${task.math} ${JSON.stringify(exact.groups)}`);
+        assert.deepEqual(exact.breaks, [], task.math);
+        assert.equal(exact.stopsEarly, false, task.math);
+        assert.equal(exact.slopeIssue, null, task.math);
         const p = rng() * 6;
         const shaky = perfect(task).map((l) => l.map(([x, y]) => [x + 0.1 * Math.sin(3 * y + p), y + 0.12 * Math.sin(2 * x + p)]));
         const s = grade(task, shaky);

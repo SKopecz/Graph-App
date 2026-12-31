@@ -24,7 +24,12 @@ Laden funktioniert die App auch offline.
   (bis 0,1 Kästchen volle Punktzahl, ab 0,6 Kästchen keine).
 - 40 % Merkmale: Nullstellen, Extrempunkte, Achsenschnittpunkt, Randpunkt,
   Asymptoten. Punkte zählen anteilig nach Abstand (bis 0,1 Kästchen voll,
-  ab 0,5 gar nicht; bis 0,3 gelten sie als getroffen). Bei schlechtem Verlauf zählen sie weniger.
+  ab 0,5 gar nicht; bis 0,3 gelten sie als getroffen). Bei schlechtem Verlauf zählen
+  Merkmale weniger.
+- Steigung: Weicht die Richtung der Skizze ab, werden bis zu 40 % abgezogen
+  (bis 5° nichts, ab 25° voll).
+- Zusammenhang: Jede Lücke und jeder Sprung kostet 10 % der Note, höchstens 30 %.
+  Neu ansetzen ist erlaubt, wenn die Striche auf 0,35 Kästchen anschließen.
 
-Die Toleranzen stehen oben in `js/grading.js`, die Aufgabentypen in `js/tasks.js`.
+Die Toleranzen stehen oben in `js/grading.js` und `js/strokes.js`, die Aufgabentypen in `js/tasks.js`.
 Neue Dateien müssen auch in die Liste in `sw.js`.

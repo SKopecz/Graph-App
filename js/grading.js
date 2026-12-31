@@ -1,6 +1,7 @@
 // Bewertung einer Skizze. Striche sind Listen von [x, y] in Koordinateneinheiten.
 import { sampleCurve, clipLines } from './analysis.js';
 import { distToLines, resample, thin } from './geometry.js';
+import { compareSlope, findBreaks, stopsEarly } from './strokes.js';
 
 // Toleranzen in Kästchen (1 Einheit = 1 Kästchen)
 const GOOD = 0.1; // Verlauf: bis hier volle Punktzahl
@@ -9,6 +10,8 @@ const POINT_GOOD = 0.1; // Nullstellen, Extrema usw.: bis hier volle Punktzahl
 const POINT_BAD = 0.5; // ... ab hier keine Punkte
 const POINT_TOL = 0.3; // ... bis hier gilt der Punkt als getroffen
 const COLUMN = 0.05;
+const SLOPE_COST = 0.4; // Abzug bei völlig falscher Steigung, sonst anteilig
+const BREAK_COST = 0.1; // Abzug je Lücke oder Sprung, höchstens dreimal
 
 const ramp = (d, good, bad) => Math.max(0, Math.min(1, (bad - d) / (bad - good)));
 const pointScore = (d) => ramp(d, GOOD, BAD);
@@ -113,26 +116,33 @@ function approaches(cols, task, side) {
 }
 
 /**
- * @returns {{score:number, shape:number, ambiguous:boolean,
+ * @returns {{score:number, shape:number, slope:number, slopeIssue:object|null,
+ *   breaks:{kind:string, x:number, y:number}[], stopsEarly:boolean, ambiguous:boolean,
  *   groups:{key:string, items:{ok:boolean, points?:number, x?:number, y?:number}[]}[]}}
  */
 export function grade(task, rawStrokes) {
   const strokes = rawStrokes.filter((s) => s.length > 1);
-  if (!strokes.length) return { score: 0, shape: 0, ambiguous: false, groups: [] };
+  if (!strokes.length) {
+    return { score: 0, shape: 0, slope: 0, slopeIssue: null, breaks: [], stopsEarly: false, ambiguous: false, groups: [] };
+  }
 
   // Form: Skizze nahe am Graphen UND Graph von der Skizze abgedeckt
   const fine = sampleCurve(task, 1.5);
   const curve = fine.map((l) => thin(l, 0.04));
   const drawn = strokes.map((s) => thin(s, 0.04));
-  const coverage = lineScore(clipLines(fine, task.view - 0.5), drawn);
-  const precision = lineScore(strokes, curve);
+  const target = clipLines(fine, task.view - 0.5);
+  const coverage = lineScore(target, drawn);
+  const precision = lineScore(drawn, curve);
   const cols = buildColumns(strokes);
   const multi = ambiguousShare(cols);
   const ambiguous = multi > 0.08;
   const f1 = coverage + precision > 0 ? (2 * coverage * precision) / (coverage + precision) : 0;
   const shape = f1 * (ambiguous ? 1 - multi : 1);
 
-  const hits = (x, y) => rate(distToLines([x, y], strokes));
+  const slope = compareSlope(drawn, curve);
+  const breaks = findBreaks(drawn, clipLines(fine, task.view), task.view);
+
+  const hits = (x, y) => rate(distToLines([x, y], drawn));
   const groups = [];
   const add = (key, items) => { if (items.length) groups.push({ key, items }); };
 
@@ -162,6 +172,16 @@ export function grade(task, rawStrokes) {
   const features = mean(groups.map((g) => mean(g.items.map((i) => i.points ?? (i.ok ? 1 : 0)))));
   // Zufallstreffer bei völlig falscher Form sollen kaum Punkte bringen
   const trust = Math.min(1, shape / 0.6);
-  const total = groups.length ? 0.6 * shape + 0.4 * features * trust : shape;
-  return { score: Math.round(100 * total), shape: Math.round(100 * shape), ambiguous, groups };
+  const base = groups.length ? 0.6 * shape + 0.4 * features * trust : shape;
+  const total = base * (1 - SLOPE_COST * (1 - slope.score)) * (1 - BREAK_COST * Math.min(3, breaks.length));
+  return {
+    score: Math.round(100 * total),
+    shape: Math.round(100 * shape),
+    slope: Math.round(100 * slope.score),
+    slopeIssue: slope.issue,
+    breaks,
+    stopsEarly: stopsEarly(drawn, target, task.view),
+    ambiguous,
+    groups,
+  };
 }

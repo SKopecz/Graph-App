@@ -71,8 +71,8 @@ export function createBoard(canvas, onChange) {
     for (const p of task.poles) path([[p, -v], [p, v]], css('--curve'), 1.2, [6, 6]);
     for (const a of task.asymptotes) path([[-v, a.y], [v, a.y]], css('--curve'), 1.2, [6, 6]);
     for (const l of sampleCurve(task, PAD)) path(l, css('--curve'), 2.5);
-    for (const g of result.groups) {
-      for (const it of g.items) {
+    for (const items of [...result.groups.map((g) => g.items), result.breaks]) {
+      for (const it of items) {
         if (it.x === undefined || it.y === undefined) continue;
         const color = css(it.ok ? '--ok' : '--bad');
         const [cx, cy] = [px(it.x), py(it.y)];

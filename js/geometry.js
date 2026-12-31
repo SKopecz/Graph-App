@@ -1,4 +1,6 @@
-export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+// Math.sqrt statt Math.hypot: in der Bewertung um ein Vielfaches schneller
+const length = (dx, dy) => Math.sqrt(dx * dx + dy * dy);
+export const dist = (a, b) => length(a[0] - b[0], a[1] - b[1]);
 
 export const polylineLength = (l) => l.reduce((s, p, i) => (i ? s + dist(l[i - 1], p) : 0), 0);
 
@@ -31,7 +33,7 @@ function distToSegment(p, a, b) {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const len2 = dx * dx + dy * dy;
   const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  return length(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 
 export function distToLines(p, lines) {

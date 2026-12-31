@@ -61,7 +61,7 @@ function fmtX(v) {
   return fmt(v);
 }
 const eq = (name, v) => { const s = (name === 'x' ? fmtX : fmt)(v); return s.startsWith('≈') ? `${name} ${s}` : `${name} = ${s}`; };
-const point = (i) => `(${fmtX(i.x)} | ${fmt(i.y)})`;
+const point = (i) => `(${fmtX(i.x)} | ${fmt(i.y)})`.replaceAll(' ', '\u00a0');
 
 const LABELS = {
   zeros: ['Nullstellen', (i) => eq('x', i.x)],
@@ -87,6 +87,23 @@ function describe({ key, items }) {
   return { ok: items.every((i) => i.ok), text: `${title} – ${parts.join('; ')}` };
 }
 
+const SLOPE_TEXT = {
+  flat: 'zu flach', steep: 'zu steil', falls: 'fällt, statt zu steigen', rises: 'steigt, statt zu fallen',
+};
+const rough = (v) => fmt(Math.round(v * 10) / 10);
+
+function describeSlope({ slope, slopeIssue: i }) {
+  const where = i ? `; von x ≈ ${rough(i.from)} bis ${rough(i.to)} ${SLOPE_TEXT[i.kind]}` : '';
+  return { ok: slope >= 75 && !i, text: `Steigung – ${slope} % passend${where}` };
+}
+
+function describeBreaks(breaks) {
+  const text = breaks.length
+    ? breaks.map((b) => `${b.kind === 'gap' ? 'Lücke' : 'Sprung'} bei x ≈ ${rough(b.x)}`).join(', ')
+    : 'keine Lücken oder Sprünge';
+  return { ok: !breaks.length, text: `Zusammenhang – ${text}` };
+}
+
 function verdict(score) {
   if (score >= 90) return 'Ausgezeichnet!';
   if (score >= 75) return 'Gut gemacht!';
@@ -98,13 +115,16 @@ function check() {
   const r = grade(task, board.strokes);
   const list = [
     { ok: r.shape >= 75, text: `Verlauf – ${r.shape} % Übereinstimmung` },
+    describeSlope(r),
+    describeBreaks(r.breaks),
     ...(r.ambiguous ? [{ ok: false, text: 'Kein Funktionsgraph – zu manchen x-Werten gibt es mehrere y-Werte' }] : []),
     ...r.groups.map(describe),
+    ...(r.stopsEarly ? [{ hint: true, text: 'Tipp – Zeichne den Graphen bis zum Bildrand weiter' }] : []),
   ];
   const ul = document.createElement('ul');
-  for (const { ok, text } of list) {
+  for (const { ok, hint, text } of list) {
     const li = document.createElement('li');
-    li.className = ok ? 'ok' : 'bad';
+    li.className = hint ? 'hint' : ok ? 'ok' : 'bad';
     li.textContent = text;
     ul.append(li);
   }
