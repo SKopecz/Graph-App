@@ -24,6 +24,20 @@ Ein Finger zeichnet, zwei Finger zoomen und verschieben (bis 8-fach); am
 Computer gehen die Tasten − / + / 1× oder Strg + Mausrad. Bewertet wird immer in
 Koordinateneinheiten, unabhängig vom Zoom.
 
+## Stufen
+
+Leitidee: Der Graph lässt sich direkt aus dem Term zeichnen, ohne Kurvendiskussion.
+Aufgaben haben die Form a · g(b(x − d)) + c mit einer Grundfunktion g:
+
+| Stufe | Inhalt | Beispiel |
+|---|---|---|
+| 0 | Grundfunktion | √x |
+| 1 | eine Verschiebung (x oder y) oder eine Spiegelung | √(x+1), √x + 1, −√x |
+| 2 | Faktor außen | 2√x |
+| 3 | Faktor innen | √(2x) |
+| 4 | zwei Umformungen | 2√x − 1 |
+| 5 | drei oder vier Umformungen | −2√(x−1) + 3 |
+
 ## Bewertung
 
 - 60 % Verlauf: Abstand zwischen Skizze und Graph in beide Richtungen

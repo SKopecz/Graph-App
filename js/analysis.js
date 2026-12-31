@@ -81,6 +81,9 @@ export function analyse(task) {
     if (fb < fa && fb <= fc) extrema.push({ x: maximise((t) => -f(t), a, c), kind: 'min' });
   }
   for (const e of extrema) {
+    // Bei x⁴ ist die Suche ungenau: auf den glatten Wert einrasten, wenn er gleich gut ist
+    const round = Math.round(e.x * 2) / 2;
+    if (Math.abs(round - e.x) < 1e-2 && Math.abs(f(round) - f(e.x)) < 1e-12) e.x = round;
     e.y = f(e.x);
     if (Math.abs(e.y) < 1e-9) { e.y = 0; zeros.push(e.x); } // Berührstelle
   }

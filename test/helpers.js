@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTask } from '../js/tasks.js';
+import { createTask, LEVELS } from '../js/tasks.js';
 import { grade } from '../js/grading.js';
 import { analyse, sampleCurve, clipLines } from '../js/analysis.js';
 
@@ -22,12 +22,12 @@ export const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} ≉ ${b}`)
 
 /** Prüft einen Funktionstyp; je Typ eine Testdatei, damit sie parallel laufen. */
 export function testType(type) {
-  for (const level of [1, 2, 3]) {
+  for (const level of LEVELS.keys()) {
     test(`${type} Stufe ${level}: exakte, zittrige und falsche Skizze`, () => {
       const rng = seeded(level * 100 + type.length);
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < (level === 0 ? 5 : 25); i++) {
         const task = createTask(type, level, { rng });
-        assert.doesNotMatch(task.math, /NaN|undefined|Infinity/);
+        assert.doesNotMatch(task.math, /NaN|undefined|Infinity|\d,\d/);
         const exact = grade(task, perfect(task));
         assert.ok(exact.score >= 97, `exakt ${exact.score}: ${task.math} ${JSON.stringify(exact.groups)}`);
         assert.deepEqual(exact.breaks, [], task.math);

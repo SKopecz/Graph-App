@@ -1,4 +1,4 @@
-import { TYPES, createTask } from './tasks.js';
+import { TYPES, LEVELS, createTask } from './tasks.js';
 import { grade } from './grading.js';
 import { createBoard } from './board.js';
 
@@ -7,7 +7,7 @@ const KEY = 'graph-app';
 
 // --- Einstellungen und Statistik (nur lokal auf dem Gerät) ------------------
 const ALL = Object.keys(TYPES);
-const state = { types: ALL, level: '1', count: 0, sum: 0 };
+const state = { types: ALL, level: '0', count: 0, sum: 0 };
 try {
   const { type, ...saved } = JSON.parse(localStorage.getItem(KEY)) ?? {};
   if (type) saved.types = [type]; // Format mit nur einem Typ; „mixed“ wird unten zu allen
@@ -15,7 +15,7 @@ try {
 } catch { /* Standardwerte */ }
 state.types = ALL.filter((t) => state.types?.includes?.(t));
 if (!state.types.length) state.types = ALL;
-if (!['1', '2', '3'].includes(state.level)) state.level = '1';
+if (!LEVELS[state.level]) state.level = '0';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* privat */ } };
 
 let task = null;
@@ -42,7 +42,9 @@ function setMode(done) {
 }
 
 function newTask() {
-  const types = state.types.length ? state.types : ALL;
+  let types = state.types.length ? state.types : ALL;
+  // Stufe 0 hat je Typ kaum Auswahl: nicht zweimal hintereinander derselbe
+  if (state.level === '0' && types.length > 1) types = types.filter((t) => t !== task?.type);
   const type = types[Math.floor(Math.random() * types.length)];
   task = createTask(type, Number(state.level), { avoid: task?.math });
   counted = false;
@@ -191,6 +193,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('types').open) { $('types').open = false; $('types').firstElementChild.focus(); }
 });
 showTypes();
+$('level').append(...LEVELS.map((name, i) => new Option(name, i)));
 $('level').value = state.level;
 $('level').addEventListener('change', (e) => { state.level = e.target.value; save(); newTask(); });
 $('zoomIn').addEventListener('click', () => board.zoomBy(2));
