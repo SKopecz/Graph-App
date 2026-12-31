@@ -1,7 +1,5 @@
 import { TYPES, LEVELS, createTask } from './tasks.js';
-import { grade } from './grading.js';
-import { distToLines } from './geometry.js';
-import { sampleCurve } from './analysis.js';
+import { checkMarks, grade } from './grading.js';
 import { createBoard } from './board.js';
 
 const $ = (id) => document.getElementById(id);
@@ -119,12 +117,15 @@ function describeBreaks(breaks) {
   return { ok: !breaks.length, text: `Zusammenhang – ${text}` };
 }
 
-/** Sagt nur, ob die Hilfspunkte stimmen; in die Note gehen sie nicht ein. */
 function describeMarks(marks) {
-  const curve = sampleCurve(task, 1);
-  const off = marks.filter((m) => distToLines(m, curve) > 0.15);
-  const where = off.length ? `; daneben: ${off.map(([x, y]) => point({ x, y })).join(', ')}` : '';
-  return { ok: !off.length, text: `Hilfspunkte (ohne Wertung) – ${marks.length - off.length} von ${marks.length} auf dem Graphen${where}` };
+  const list = (items) => items.map(point).join(', ');
+  const hit = marks.filter((m) => m.ok);
+  const missed = marks.filter((m) => m.onGraph && !m.ok);
+  const wrong = marks.filter((m) => !m.onGraph);
+  const parts = [`${hit.length} von ${marks.length} getroffen`];
+  if (missed.length) parts.push(`Skizze geht vorbei an ${list(missed)}`);
+  if (wrong.length) parts.push(`nicht auf dem Graphen: ${list(wrong)}`);
+  return { ok: hit.length === marks.length, text: `Hilfspunkte (ohne Wertung) – ${parts.join('; ')}` };
 }
 
 function verdict(score) {
@@ -135,14 +136,14 @@ function verdict(score) {
 }
 
 function check() {
-  const r = grade(task, board.strokes);
+  const r = { ...grade(task, board.strokes), marks: checkMarks(task, board.strokes, board.marks) };
   const list = [
     { ok: r.shape >= 75, text: `Verlauf – ${r.shape} % Übereinstimmung` },
     describeSlope(r),
     describeBreaks(r.breaks),
     ...(r.ambiguous ? [{ ok: false, text: 'Kein Funktionsgraph – zu manchen x-Werten gibt es mehrere y-Werte' }] : []),
     ...r.groups.map(describe),
-    ...(board.marks.length ? [describeMarks(board.marks)] : []),
+    ...(r.marks.length ? [describeMarks(r.marks)] : []),
     ...(r.stopsEarly ? [{ hint: true, text: 'Tipp – Zeichne den Graphen bis zum Bildrand weiter' }] : []),
   ];
   const ul = document.createElement('ul');
@@ -152,7 +153,7 @@ function check() {
     li.textContent = text;
     ul.append(li);
   }
-  $('result').innerHTML = '<p class="score"></p><p class="legend"><b class="s">Blau</b>: deine Skizze, <b class="c">Orange</b>: Lösung</p>';
+  $('result').innerHTML = '<p class="score"></p><p class="legend"><b class="s">Blau</b>: deine Skizze, <b class="c">Orange</b>: Lösung, <b class="o">●</b> getroffen, <b class="x">✗</b> nicht getroffen</p>';
   $('result').firstChild.textContent = `${r.score} % – ${verdict(r.score)}`;
   $('result').append(ul);
   if (!counted) {

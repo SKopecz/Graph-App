@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pullThrough } from '../js/magnet.js';
 import { distToLines } from '../js/geometry.js';
-import { grade } from '../js/grading.js';
+import { checkMarks, grade } from '../js/grading.js';
 import { custom } from './helpers.js';
 
 const plot = (f, a, b) => Array.from({ length: 81 }, (_, i) => { const x = a + ((b - a) * i) / 80; return [x, f(x)]; });
@@ -35,4 +35,11 @@ test('richtige Hilfspunkte verbessern die Note, falsche verschlechtern sie', () 
   const plain = grade(t, [s]).score;
   assert.ok(grade(t, [pull(s, [[-2, 0.25], [0, 1], [1, 2], [2, 4]])]).score > plain);
   assert.ok(grade(t, [pull(s, [[0, 1.6], [1, 2.8]])]).score < plain);
+});
+
+test('Hilfspunkte: getroffen, verfehlt und falsch gesetzt', () => {
+  const t = custom({ f: (x) => 2 ** x });
+  const s = plot((x) => (x < 1 ? 2 ** x : 2), -6, 5);
+  const marks = checkMarks(t, [s], [[0, 1], [2, 4], [3, 2]]);
+  assert.deepEqual(marks.map((m) => [m.onGraph, m.ok]), [[true, true], [true, false], [false, false]]);
 });

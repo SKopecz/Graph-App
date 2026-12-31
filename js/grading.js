@@ -185,3 +185,15 @@ export function grade(task, rawStrokes) {
     groups,
   };
 }
+
+/**
+ * Prüft die selbst gesetzten Hilfspunkte (ohne Einfluss auf die Note).
+ * Getroffen ist ein Punkt, wenn er auf dem Graphen liegt und die Skizze hindurchgeht.
+ */
+export function checkMarks(task, strokes, marks) {
+  const curve = sampleCurve(task, 1);
+  return marks.map(([x, y]) => {
+    const onGraph = distToLines([x, y], curve) <= 0.15;
+    return { x, y, onGraph, ok: onGraph && distToLines([x, y], strokes) <= POINT_TOL };
+  });
+}
