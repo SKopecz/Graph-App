@@ -18,6 +18,12 @@ Die Dateien auf einen Webserver mit HTTPS legen, z. B. GitHub Pages
 öffnen und im Menü „Zum Startbildschirm hinzufügen“ wählen. Nach dem ersten
 Laden funktioniert die App auch offline.
 
+## Bedienung
+
+Ein Finger zeichnet, zwei Finger zoomen und verschieben (bis 8-fach); am
+Computer gehen die Tasten − / + / 1× oder Strg + Mausrad. Bewertet wird immer in
+Koordinateneinheiten, unabhängig vom Zoom.
+
 ## Bewertung
 
 - 60 % Verlauf: Abstand zwischen Skizze und Graph in beide Richtungen

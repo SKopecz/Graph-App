@@ -18,12 +18,15 @@ let counted = false; // je Aufgabe zählt nur der erste Versuch
 const board = createBoard($('canvas'), () => {
   const empty = board.strokes.length === 0;
   for (const id of ['undo', 'clear', 'check']) $(id).disabled = empty;
+}, (zoom, max) => {
+  $('zoomOut').disabled = $('zoomAll').disabled = zoom <= 1;
+  $('zoomIn').disabled = zoom >= max;
 });
 
 function showStats() {
   $('stats').textContent = state.count
     ? `${state.count} ${state.count === 1 ? 'Aufgabe' : 'Aufgaben'} bearbeitet, im Schnitt ${Math.round(state.sum / state.count)} %`
-    : 'Zeichne den Graphen mit dem Finger. Du kannst mehrmals ansetzen.';
+    : 'Zeichne den Graphen mit dem Finger. Du kannst mehrmals ansetzen und mit zwei Fingern zoomen.';
 }
 
 function setMode(done) {
@@ -139,6 +142,7 @@ function check() {
     showStats();
   }
   setMode(true);
+  $('undo').disabled = $('clear').disabled = true;
   board.showResult(r);
 }
 
@@ -148,12 +152,15 @@ for (const id of ['type', 'level']) {
   $(id).value = state[id];
   $(id).addEventListener('change', (e) => { state[id] = e.target.value; save(); newTask(); });
 }
+$('zoomIn').addEventListener('click', () => board.zoomBy(2));
+$('zoomOut').addEventListener('click', () => board.zoomBy(0.5));
+$('zoomAll').addEventListener('click', () => board.showAll());
 $('undo').addEventListener('click', () => board.undo());
 $('clear').addEventListener('click', () => board.clear());
 $('skip').addEventListener('click', newTask);
 $('next').addEventListener('click', newTask);
 $('check').addEventListener('click', check);
-$('retry').addEventListener('click', () => { setMode(false); board.clear(); });
+$('retry').addEventListener('click', () => { setMode(false); board.clear(); board.showAll(); });
 showStats();
 newTask();
 

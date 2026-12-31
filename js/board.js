@@ -1,9 +1,13 @@
 // Zeichenfläche: Koordinatensystem, Eingabe per Finger/Stift/Maus, Lösung.
 import { sampleCurve } from './analysis.js';
+import { polylineLength } from './geometry.js';
 
 const PAD = 0.4; // Rand um den Bildausschnitt in Einheiten
+const MAX_ZOOM = 8;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const label = (v) => String(Math.round(v * 100) / 100).replace('.', ',').replace('-', '−');
 
-export function createBoard(canvas, onChange) {
+export function createBoard(canvas, onChange, onZoom) {
   const ctx = canvas.getContext('2d');
   let task = null;
   let strokes = [];
@@ -12,15 +16,35 @@ export function createBoard(canvas, onChange) {
   let result = null;
   let size = 0;
 
-  const scale = () => size / (2 * (task.view + PAD));
-  const px = (x) => size / 2 + x * scale();
-  const py = (y) => size / 2 - y * scale();
+  // Bildausschnitt: Vergrößerung und Mittelpunkt in Koordinateneinheiten
+  let zoom = 1;
+  let [cx, cy] = [0, 0];
+  const half = () => (task.view + PAD) / zoom; // halbe sichtbare Breite
+  const scale = () => size / (2 * half());
+  const px = (x) => size / 2 + (x - cx) * scale();
+  const py = (y) => size / 2 - (y - cy) * scale();
 
   function toPoint(e) {
     const r = canvas.getBoundingClientRect();
     const left = r.left + canvas.clientLeft;
     const top = r.top + canvas.clientTop;
-    return [(e.clientX - left - size / 2) / scale(), (size / 2 - (e.clientY - top)) / scale()];
+    return [cx + (e.clientX - left - size / 2) / scale(), cy + (size / 2 - (e.clientY - top)) / scale()];
+  }
+
+  function setView(z, x, y) {
+    zoom = clamp(z, 1, MAX_ZOOM);
+    const free = task.view + PAD - half(); // nicht über den Rand hinausschieben
+    cx = clamp(x, -free, free);
+    cy = clamp(y, -free, free);
+    draw();
+    onZoom(zoom, MAX_ZOOM);
+  }
+
+  /** Setzt die Vergrößerung so, dass der Punkt `world` unter dem Zeiger `e` liegt. */
+  function zoomAt(z, e, world) {
+    zoom = clamp(z, 1, MAX_ZOOM);
+    const now = toPoint(e);
+    setView(zoom, cx + world[0] - now[0], cy + world[1] - now[1]);
   }
 
   function path(line, color, width, dash = []) {
@@ -34,36 +58,66 @@ export function createBoard(canvas, onChange) {
     ctx.setLineDash([]);
   }
 
-  function piLabel(k) {
-    const n = Math.abs(k);
-    const text = n % 2 ? `${n === 1 ? '' : n}π/2` : `${n === 2 ? '' : n / 2}π`;
-    return (k < 0 ? '−' : '') + text;
+  /** Beschriftung für k·π/d. */
+  function piLabel(k, d) {
+    let n = Math.abs(k);
+    while (n % 2 === 0 && d > 1) { n /= 2; d /= 2; }
+    return `${k < 0 ? '−' : ''}${n === 1 ? '' : n}π${d > 1 ? `/${d}` : ''}`;
   }
 
   function drawAxes(css) {
-    const v = task.view;
-    const end = v + PAD;
-    const stepX = task.piAxis ? Math.PI / 2 : 1;
-    const nx = Math.round(v / stepX);
-    ctx.font = `${Math.max(10, size / 36)}px system-ui, sans-serif`;
-    for (let i = -nx; i <= nx; i++) path([[i * stepX, -end], [i * stepX, end]], css('--grid'), 1);
-    for (let i = -Math.floor(v); i <= v; i++) path([[-end, i], [end, i]], css('--grid'), 1);
-    path([[-end, 0], [end, 0]], css('--axis'), 1.5);
-    path([[0, -end], [0, end]], css('--axis'), 1.5);
-    const a = 0.16;
-    path([[end - 2 * a, a], [end - 0.03, 0], [end - 2 * a, -a]], css('--axis'), 1.5);
-    path([[-a, end - 2 * a], [0, end - 0.03], [a, end - 2 * a]], css('--axis'), 1.5);
+    const h = half();
+    const [left, right, bottom, top] = [cx - h, cx + h, cy - h, cy + h];
+    const step = zoom < 1.8 ? 1 : zoom < 6 ? 0.5 : 0.2;
+    const piParts = zoom < 2 ? 2 : 4;
+    const stepX = task.piAxis ? Math.PI / piParts : step;
+    // Dezimalzahlen brauchen Platz: notfalls nur jede zweite Linie beschriften
+    const every = step < 1 && step * scale() < 36 ? 2 : 1;
+    const everyX = task.piAxis ? 1 : every;
+    const line = (x1, y1, x2, y2, color, width) => path([[x1, y1], [x2, y2]], color, width);
+    const ticks = (lo, hi, st) => {
+      const out = [];
+      for (let i = Math.ceil(lo / st); i * st <= hi; i++) out.push(i);
+      return out;
+    };
+    for (const i of ticks(left, right, stepX)) line(i * stepX, bottom, i * stepX, top, css('--grid'), 1);
+    for (const i of ticks(bottom, top, step)) line(left, i * step, right, i * step, css('--grid'), 1);
+
+    const unit = 1 / scale(); // ein Pixel in Koordinateneinheiten
+    const a = 5 * unit;
+    const showX = bottom <= 0 && top >= 0; // x-Achse im Bild?
+    const showY = left <= 0 && right >= 0;
+    if (showX) {
+      line(left, 0, right, 0, css('--axis'), 1.5);
+      path([[right - 2 * a, a], [right - unit, 0], [right - 2 * a, -a]], css('--axis'), 1.5);
+    }
+    if (showY) {
+      line(0, bottom, 0, top, css('--axis'), 1.5);
+      path([[-a, top - 2 * a], [0, top - unit], [a, top - 2 * a]], css('--axis'), 1.5);
+    }
+
+    const font = Math.max(10, size / 36);
+    ctx.font = `${font}px system-ui, sans-serif`;
     ctx.fillStyle = css('--muted');
+    // Liegt eine Achse außerhalb, stehen die Zahlen am Bildrand
+    const labelY = clamp(py(0) + 5, 4, size - font - 4);
+    const labelX = clamp(px(0) - 6, 3 * font, size - 4);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let i = -nx; i <= nx; i++) {
-      if (i && i !== nx) ctx.fillText(task.piAxis ? piLabel(i) : String(i).replace('-', '−'), px(i * stepX), py(0) + 5);
+    for (const i of ticks(left, right, stepX)) {
+      const at = px(i * stepX);
+      if (!i || i % everyX || at < font || at > size - 1.8 * font) continue;
+      ctx.fillText(task.piAxis ? piLabel(i, piParts) : label(i * step), at, labelY);
     }
-    ctx.fillText('x', px(end - 0.2), py(0) + 5);
+    if (showX) ctx.fillText('x', size - 6, labelY);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    for (let i = -Math.floor(v); i < Math.floor(v); i++) if (i) ctx.fillText(String(i).replace('-', '−'), px(0) - 6, py(i));
-    ctx.fillText('y', px(0) - 8, py(end - 0.2));
+    for (const i of ticks(bottom, top, step)) {
+      const at = py(i * step);
+      if (!i || i % every || at < 1.8 * font || at > size - font / 2) continue;
+      ctx.fillText(label(i * step), labelX, at);
+    }
+    if (showY) ctx.fillText('y', labelX - 2, 8);
   }
 
   function drawSolution(css) {
@@ -75,13 +129,13 @@ export function createBoard(canvas, onChange) {
       for (const it of items) {
         if (it.x === undefined || it.y === undefined) continue;
         const color = css(it.ok ? '--ok' : '--bad');
-        const [cx, cy] = [px(it.x), py(it.y)];
+        const [mx, my] = [px(it.x), py(it.y)];
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = color;
         ctx.fillStyle = color;
         ctx.beginPath();
-        if (it.ok) { ctx.arc(cx, cy, 5, 0, 7); ctx.fill(); }
-        else { ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5); ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5); ctx.stroke(); }
+        if (it.ok) { ctx.arc(mx, my, 5, 0, 7); ctx.fill(); }
+        else { ctx.moveTo(mx - 5, my - 5); ctx.lineTo(mx + 5, my + 5); ctx.moveTo(mx + 5, my - 5); ctx.lineTo(mx - 5, my + 5); ctx.stroke(); }
       }
     }
   }
@@ -101,31 +155,88 @@ export function createBoard(canvas, onChange) {
     if (result) drawSolution(css);
   }
 
-  canvas.addEventListener('pointerdown', (e) => {
-    // Nur ein Finger zeichnet; Handballen und weitere Finger werden ignoriert
-    if (result || pointer !== null || e.button !== 0) return;
-    e.preventDefault();
-    pointer = e.pointerId;
-    canvas.setPointerCapture(pointer);
-    current = [toPoint(e)];
-    draw();
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pointer) return;
-    const events = e.getCoalescedEvents?.() ?? [];
-    current.push(...(events.length ? events : [e]).map(toPoint));
-    draw();
-  });
-  const finish = (e) => {
-    if (e.pointerId !== pointer) return;
-    if (current.length > 1) strokes.push(current);
+  // --- Eingabe: ein Finger zeichnet, zwei Finger zoomen und verschieben ------
+  const fingers = new Map(); // alle aufliegenden Zeiger: id → {clientX, clientY}
+  let pinch = null;
+  let pan = null;
+  let waitForLift = false; // nach dem Zoomen erst alle Finger abheben
+
+  const pinchState = () => {
+    const [a, b] = [...fingers.values()];
+    return {
+      mid: { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 },
+      gap: Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    };
+  };
+
+  function endStroke() {
+    if (current?.length > 1) strokes.push(current);
     current = null;
     pointer = null;
     draw();
     onChange();
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    if (fingers.size === 2 && !waitForLift) {
+      // Ist schon ein richtiger Strich im Gang, war es der Handballen
+      if (current && polylineLength(current) * scale() > 24) return;
+      current = null;
+      pointer = null;
+      pan = null;
+      waitForLift = true;
+      const { mid, gap } = pinchState();
+      pinch = { gap, zoom, world: toPoint(mid) };
+      draw();
+    } else if (fingers.size === 1) {
+      if (result) pan = toPoint(e); // nach dem Prüfen verschiebt ein Finger das Bild
+      else {
+        pointer = e.pointerId;
+        current = [toPoint(e)];
+        draw();
+      }
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    if (pinch) {
+      const { mid, gap } = pinchState();
+      zoomAt((pinch.zoom * gap) / pinch.gap, mid, pinch.world);
+    } else if (pan) {
+      zoomAt(zoom, e, pan);
+    } else if (e.pointerId === pointer) {
+      const events = e.getCoalescedEvents?.() ?? [];
+      for (const p of (events.length ? events : [e]).map(toPoint)) {
+        current.push(p);
+        // Vergrößert: außerhalb des Ausschnitts nicht blind weiterzeichnen
+        if (zoom > 1 && Math.max(Math.abs(p[0] - cx), Math.abs(p[1] - cy)) > half()) {
+          endStroke();
+          return;
+        }
+      }
+      draw();
+    }
+  });
+  const lift = (e) => {
+    fingers.delete(e.pointerId);
+    pinch = null;
+    pan = null;
+    if (!fingers.size) waitForLift = false;
+    if (e.pointerId === pointer) endStroke();
   };
-  canvas.addEventListener('pointerup', finish);
-  canvas.addEventListener('pointercancel', finish);
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  // Strg + Mausrad bzw. Zoomgeste auf dem Touchpad
+  canvas.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey || current) return;
+    e.preventDefault();
+    zoomAt(zoom * Math.exp(-e.deltaY / 200), e, toPoint(e));
+  }, { passive: false });
 
   new ResizeObserver(draw).observe(canvas);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
@@ -133,9 +244,11 @@ export function createBoard(canvas, onChange) {
   const reset = () => { strokes = []; current = null; pointer = null; result = null; draw(); onChange(); };
   return {
     get strokes() { return strokes; },
-    setTask(t) { task = t; reset(); },
+    setTask(t) { task = t; reset(); setView(1, 0, 0); },
+    zoomBy(factor) { setView(zoom * factor, cx, cy); },
+    showAll() { setView(1, 0, 0); },
     clear: reset,
     undo() { strokes.pop(); draw(); onChange(); },
-    showResult(r) { current = null; pointer = null; result = r; draw(); },
+    showResult(r) { current = null; pointer = null; result = r; setView(1, 0, 0); },
   };
 }

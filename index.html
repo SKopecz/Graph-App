@@ -30,9 +30,16 @@
 
   <section class="board">
     <canvas id="canvas" aria-label="Koordinatensystem zum Zeichnen"></canvas>
-    <div class="buttons" id="drawButtons">
+    <div class="buttons tools">
       <button id="undo">Rückgängig</button>
       <button id="clear">Löschen</button>
+      <span class="zoom">
+        <button id="zoomOut" aria-label="Verkleinern">−</button>
+        <button id="zoomIn" aria-label="Vergrößern">+</button>
+        <button id="zoomAll" aria-label="Ganzes Koordinatensystem zeigen">1×</button>
+      </span>
+    </div>
+    <div class="buttons" id="drawButtons">
       <button id="skip">Andere Aufgabe</button>
       <button id="check" class="primary">Prüfen</button>
     </div>
