@@ -55,4 +55,6 @@ Aufgaben haben die Form a · g(b(x − d)) + c mit einer Grundfunktion g:
   Neu ansetzen ist erlaubt, wenn die Striche auf 0,35 Kästchen anschließen.
 
 Die Toleranzen stehen oben in `js/grading.js` und `js/strokes.js`, die Aufgabentypen in `js/tasks.js`.
-Neue Dateien müssen auch in die Liste in `sw.js`.
+Neue Dateien müssen auch in die Liste in `sw.js`. Bei jeder Veröffentlichung die
+Versionsnummer in `sw.js` und `js/app.js` hochzählen, dann aktualisiert sich die
+installierte App von selbst.

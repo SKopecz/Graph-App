@@ -82,6 +82,7 @@ button.primary { background: var(--accent); color: var(--on-accent); border-colo
 li.ok::before { content: '✓'; color: var(--ok); }
 li.hint::before { content: '→'; color: var(--muted); }
 li.bad::before { content: '✗'; color: var(--bad); }
+.version { font-size: .75rem; }
 .help { margin: 10px 0 0; font-size: .9rem; color: var(--muted); text-align: center; }
 .stats { margin: 0; font-size: .9rem; color: var(--muted); text-align: center; }
 @media (min-width: 800px) and (orientation: landscape) {

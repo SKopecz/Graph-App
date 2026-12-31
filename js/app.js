@@ -4,6 +4,7 @@ import { createBoard } from './board.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'graph-app';
+const VERSION = 9;
 
 // --- Einstellungen und Statistik (nur lokal auf dem Gerät) ------------------
 const ALL = Object.keys(TYPES);
@@ -18,6 +19,7 @@ if (!state.types.length) state.types = ALL;
 if (!LEVELS[state.level]) state.level = '0';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* privat */ } };
 
+let updated = false; // neue Version ist geladen und wartet auf den Neustart
 let task = null;
 let counted = false; // je Aufgabe zählt nur der erste Versuch
 
@@ -216,10 +218,23 @@ $('zoomAll').addEventListener('click', () => board.showAll());
 $('undo').addEventListener('click', () => board.undo());
 $('clear').addEventListener('click', () => board.clear());
 $('skip').addEventListener('click', newTask);
-$('next').addEventListener('click', newTask);
+$('next').addEventListener('click', () => (updated ? location.reload() : newTask()));
 $('check').addEventListener('click', check);
 $('retry').addEventListener('click', () => { setMode(false); board.restart(); board.showAll(); });
 showStats();
 newTask();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+$('version').textContent = `Version ${VERSION}`;
+if ('serviceWorker' in navigator) {
+  const hadWorker = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadWorker) return; // allererster Besuch, nichts zu aktualisieren
+    // Nur neu laden, wenn keine Skizze verloren geht; sonst bei der nächsten Aufgabe
+    if (!board.canUndo && $('result').hidden) location.reload();
+    else updated = true;
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // Auch nachsehen, wenn die App aus dem Hintergrund zurückkommt
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}

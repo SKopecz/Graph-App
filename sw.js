@@ -1,5 +1,6 @@
+// Bei jeder Veröffentlichung CACHE hochzählen, ebenso VERSION in js/app.js.
 // Netz zuerst, damit Updates sofort ankommen; offline aus dem Cache.
-const CACHE = 'graph-app-v8';
+const CACHE = 'graph-app-v9';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/app.js', 'js/board.js', 'js/tasks.js', 'js/analysis.js', 'js/grading.js', 'js/geometry.js', 'js/strokes.js', 'js/magnet.js',
@@ -7,7 +8,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
@@ -16,7 +17,8 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request)
+  // „no-cache“: beim Server nachfragen, statt bis zu 10 Minuten Altes zu zeigen
+  e.respondWith(fetch(e.request, { cache: 'no-cache' })
     .then((res) => {
       if (res.ok) {
         const copy = res.clone();
