@@ -16,7 +16,15 @@
   <section class="side">
     <h1>Graphen skizzieren</h1>
     <div class="settings">
-      <label>Funktionstyp <select id="type"></select></label>
+      <div class="field">
+        <span id="typesLabel">Funktionstypen</span>
+        <details id="types">
+          <summary aria-labelledby="typesLabel typesSummary"><span id="typesSummary"></span></summary>
+          <div class="panel" id="typesPanel" role="group" aria-labelledby="typesLabel">
+            <label class="all"><input type="checkbox" id="typesAll"> Alle</label>
+          </div>
+        </details>
+      </div>
       <label>Stufe
         <select id="level">
           <option value="1">1 – leicht</option>

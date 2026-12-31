@@ -6,9 +6,15 @@ const $ = (id) => document.getElementById(id);
 const KEY = 'graph-app';
 
 // --- Einstellungen und Statistik (nur lokal auf dem Gerät) ------------------
-const state = { type: 'mixed', level: '1', count: 0, sum: 0 };
-try { Object.assign(state, JSON.parse(localStorage.getItem(KEY))); } catch { /* Standardwerte */ }
-if (state.type !== 'mixed' && !TYPES[state.type]) state.type = 'mixed';
+const ALL = Object.keys(TYPES);
+const state = { types: ALL, level: '1', count: 0, sum: 0 };
+try {
+  const { type, ...saved } = JSON.parse(localStorage.getItem(KEY)) ?? {};
+  if (type) saved.types = [type]; // Format mit nur einem Typ; „mixed“ wird unten zu allen
+  Object.assign(state, saved);
+} catch { /* Standardwerte */ }
+state.types = ALL.filter((t) => state.types?.includes?.(t));
+if (!state.types.length) state.types = ALL;
 if (!['1', '2', '3'].includes(state.level)) state.level = '1';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* privat */ } };
 
@@ -36,8 +42,8 @@ function setMode(done) {
 }
 
 function newTask() {
-  const keys = Object.keys(TYPES);
-  const type = state.type === 'mixed' ? keys[Math.floor(Math.random() * keys.length)] : state.type;
+  const types = state.types.length ? state.types : ALL;
+  const type = types[Math.floor(Math.random() * types.length)];
   task = createTask(type, Number(state.level), { avoid: task?.math });
   counted = false;
   $('term').innerHTML = `<math display="block"><mi>f</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>${task.math}</math>`;
@@ -147,11 +153,46 @@ function check() {
 }
 
 // --- Start ------------------------------------------------------------------
-$('type').append(new Option('Gemischt', 'mixed'), ...Object.entries(TYPES).map(([k, v]) => new Option(v, k)));
-for (const id of ['type', 'level']) {
-  $(id).value = state[id];
-  $(id).addEventListener('change', (e) => { state[id] = e.target.value; save(); newTask(); });
+const typeBoxes = Object.entries(TYPES).map(([value, name]) => {
+  const label = document.createElement('label');
+  const box = Object.assign(document.createElement('input'), { type: 'checkbox', value });
+  label.append(box, name);
+  $('typesPanel').append(label);
+  return box;
+});
+
+function showTypes() {
+  const n = state.types.length;
+  for (const box of typeBoxes) box.checked = state.types.includes(box.value);
+  $('typesAll').checked = n === ALL.length;
+  $('typesAll').indeterminate = n > 0 && n < ALL.length;
+  $('typesSummary').textContent = n === ALL.length ? 'Alle'
+    : n === 0 ? 'Bitte auswählen'
+      : n === 1 ? TYPES[state.types[0]] : `${n} von ${ALL.length} ausgewählt`;
 }
+$('typesPanel').addEventListener('change', (e) => {
+  state.types = e.target === $('typesAll')
+    ? (e.target.checked ? ALL : [])
+    : typeBoxes.filter((b) => b.checked).map((b) => b.value);
+  save();
+  showTypes();
+});
+$('types').addEventListener('toggle', () => {
+  if ($('types').open) return;
+  // Ohne Auswahl gibt es keine Aufgaben, also wieder alle
+  if (!state.types.length) { state.types = ALL; save(); showTypes(); }
+  // Eine angefangene Skizze bleibt, solange ihr Typ noch ausgewählt ist
+  if (!state.types.includes(task.type) && $('result').hidden) newTask();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!$('types').contains(e.target)) $('types').open = false;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('types').open) { $('types').open = false; $('types').firstElementChild.focus(); }
+});
+showTypes();
+$('level').value = state.level;
+$('level').addEventListener('change', (e) => { state.level = e.target.value; save(); newTask(); });
 $('zoomIn').addEventListener('click', () => board.zoomBy(2));
 $('zoomOut').addEventListener('click', () => board.zoomBy(0.5));
 $('zoomAll').addEventListener('click', () => board.showAll());
